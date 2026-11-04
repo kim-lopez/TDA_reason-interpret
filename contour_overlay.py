@@ -572,8 +572,8 @@ def plot_barcode_overlay(
     plt.show()
 
 
-def sample_helper(model, dataset, num=100, avg=False):
-    correct, incorrect = topo.rand_sample(model, dataset, n=num)
+def sample_helper(model, dataset, num=100, avg=False, layer=0, mode=""):
+    correct, incorrect = topo.rand_sample(model, dataset, n=num, layer=0, mode=mode)
     
     if num == 1:
         correct_diagram = topo.parse_diagram_string(correct["diagrams"].iloc[0])
@@ -634,7 +634,7 @@ def compute_kde_2d(dgm, xlim, ylim, gridsize=150):
 # GET DIAGRAM
 # ==============================================================================
 
-def _get_diagram(diagrams, sample_idx=0, dim=1):
+def get_diagram(diagrams, sample_idx=0, dim=1):
     """
     Extract a persistence diagram while supporting:
 
@@ -754,13 +754,13 @@ def plot_contour_overlay(
     # Get diagrams
     # ==========================================================================
 
-    dgm_correct = _get_diagram(
+    dgm_correct = get_diagram(
         correct_diagrams,
         sample_idx=sample_idx,
         dim=dim
     )
 
-    dgm_incorrect = _get_diagram(
+    dgm_incorrect = get_diagram(
         incorrect_diagrams,
         sample_idx=sample_idx,
         dim=dim
@@ -1140,7 +1140,7 @@ def plot_mean_persistence_landscape(
     # ================================================================
     #
     # IMPORTANT:
-    # _get_diagram handles both:
+    # get_diagram handles both:
     #
     #   diagrams[sample][dim]
     #
@@ -1154,7 +1154,7 @@ def plot_mean_persistence_landscape(
 
     for i in range(len(correct_diagrams)):
 
-        dgm = _get_diagram(
+        dgm = get_diagram(
             correct_diagrams,
             sample_idx=i,
             dim=dim
@@ -1171,7 +1171,7 @@ def plot_mean_persistence_landscape(
 
     for i in range(len(incorrect_diagrams)):
 
-        dgm = _get_diagram(
+        dgm = get_diagram(
             incorrect_diagrams,
             sample_idx=i,
             dim=dim
@@ -3848,14 +3848,89 @@ def plot_betti_curve(
         "incorrect": incorrect_betti,
     }
 
-def persistence_diff_acc(datasets, models, type="avg"):
+def persistence_across_layer(model, dataset, type="avg", mode=""):
+    fig, ax = plt.subplots(figsize=(5, 4))
+    per_list = []
+    acc_list = []
+    for layer in range(0, model[3] + 1):
+        df = pd.read_csv(f'/Users/kimlopez/TDA_RI/TDA_reason-interpret/{model[2]}/{model[2]}_{dataset[0]}_tda_{layer}{mode}.csv')
+        accuracy = df['correctness'].value_counts(normalize=True)[True]
+        
+        correct_diagrams, incorrect_diagrams = sample_helper(model, dataset, num=100)
+        
+        # get persistence values for each sample
+        correct_persistence = [get_persistence(dgm) for dgm in correct_diagrams]
+        incorrect_persistence = [get_persistence(dgm) for dgm in incorrect_diagrams]
+        
+        # remove irrelevant values
+        correct_persistence = [p for p in correct_persistence if len(p) > 0]
+        incorrect_persistence = [p for p in incorrect_persistence if len(p) > 0]
+
+        print("persistence: ", correct_persistence)
+
+        # get difference in samples
+        # per_diff = [x - y for x, y in zip(correct_persistence, incorrect_persistence)]
+        # avg_diff = np.mean(per_diff)
+        if type == "avg":
+            correct_persistence = np.mean(correct_persistence[0])
+            incorrect_persistence = np.mean(incorrect_persistence[0])
+        else:
+            correct_persistence = [np.sum(p) for p in correct_persistence if len(p) > 0]
+            incorrect_persistence = [np.sum(p) for p in incorrect_persistence if len(p) > 0]   
+
+        avg_corr = np.mean(correct_persistence)
+        avg_incorr = np.mean(incorrect_persistence)
+        avg_diff = abs(avg_corr - avg_incorr)
+
+        per_list.append(avg_diff)
+        acc_list.append(accuracy)
+
+        ax.scatter(avg_diff, accuracy, label=dataset, s=35)
+
+        ax.annotate(dataset[0], (avg_diff, accuracy),
+                xytext=(5, 5),
+                textcoords="offset points",
+                fontsize=8)
+    
+    # lin reg
+    if len(per_list) > 1:
+        x = np.asarray(per_list, dtype=float)
+        y = np.asarray(acc_list, dtype=float)
+
+        m, b = np.polyfit(x, y, 1)
+
+        x_line = np.linspace(x.min(), x.max(), 100)
+        y_line = m * x_line + b
+
+        y_pred = m * x + b
+        r2 = r2_score(y, y_pred)
+
+        ax.plot(
+            x_line,
+            y_line,
+            linestyle="--",
+            linewidth=2,
+            label=f"{dataset} regression ($R^2={r2:.2f}$)"
+        )
+    
+    ax.set_xlabel("Average Persistence Difference")
+    ax.set_ylabel("Accuracy")
+    ax.set_title("Persistence Difference vs. Accuracy")
+
+    labels = list(range(model[3] + 1))
+    ax.legend(labels, loc="upper right", fontsize=7)
+    ax.grid(False)
+    plt.tight_layout()
+    plt.show()
+
+def persistence_diff_acc(datasets, models, type="avg",layer=0, mode=""):
     colors = {"llama": "orange", "qwen": "green", "mistral": "blue"}
     fig, ax = plt.subplots(figsize=(5, 4))
     per_list = []
     acc_list = []
     for dataset in datasets:
         for model in models:
-            df = pd.read_csv(f'/Users/kimlopez/TDA_RI/TDA_reason-interpret/{model[2]}/{model[2]}_{dataset[0]}_tda.csv')
+            df = pd.read_csv(f'/Users/kimlopez/TDA_RI/TDA_reason-interpret/{model[2]}/{model[2]}_{dataset[0]}_tda_{layer}{mode}.csv')
             accuracy = df['correctness'].value_counts(normalize=True)[True]
             
             correct_diagrams, incorrect_diagrams = sample_helper(model, dataset, num=100)
@@ -3923,6 +3998,64 @@ def persistence_diff_acc(datasets, models, type="avg"):
     ax.set_title("Persistence Difference vs. Accuracy")
 
     ax.legend(["llama", "qwen", "mistral"], loc="upper right", fontsize=7)
+    ax.grid(False)
+    plt.tight_layout()
+    plt.show()
+
+def h0_across_layer(model, dataset, type="avg"):
+    fig, ax = plt.subplots(figsize=(5, 4))
+    per_list = []
+    acc_list = []
+    for layer in range(0, model[3] + 1):
+        df = pd.read_csv(f'/Users/kimlopez/TDA_RI/TDA_reason-interpret/{model[2]}/{model[2]}_{dataset[0]}_tda_{layer}.csv')
+        accuracy = df['correctness'].value_counts(normalize=True)[True]
+        
+        correct_diagrams, incorrect_diagrams = topo.rand_sample(model, dataset, n=100)
+        
+        # get persistence values for each sample
+        avg_corr = correct_diagrams["Num_0dim"].mean()
+        avg_incorr = incorrect_diagrams["Num_0dim"].mean()
+
+        print("persistence: ", avg_corr)
+        avg_diff = abs(avg_corr - avg_incorr)
+
+        per_list.append(avg_diff)
+        acc_list.append(accuracy)
+
+        ax.scatter(avg_diff, accuracy, label=dataset, s=35)
+
+        ax.annotate(dataset[0], (avg_diff, accuracy),
+                xytext=(5, 5),
+                textcoords="offset points",
+                fontsize=8)
+    
+    # lin reg
+    if len(per_list) > 1:
+        x = np.asarray(per_list, dtype=float)
+        y = np.asarray(acc_list, dtype=float)
+
+        m, b = np.polyfit(x, y, 1)
+
+        x_line = np.linspace(x.min(), x.max(), 100)
+        y_line = m * x_line + b
+
+        y_pred = m * x + b
+        r2 = r2_score(y, y_pred)
+
+        ax.plot(
+            x_line,
+            y_line,
+            linestyle="--",
+            linewidth=2,
+            label=f"{dataset} regression ($R^2={r2:.2f}$)"
+        )
+    
+    ax.set_xlabel("Average Persistence Difference")
+    ax.set_ylabel("Accuracy")
+    ax.set_title("Persistence Difference vs. Accuracy")
+
+    labels = list(range(model[3] + 1))
+    ax.legend(labels, loc="upper right", fontsize=7)
     ax.grid(False)
     plt.tight_layout()
     plt.show()

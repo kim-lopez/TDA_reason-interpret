@@ -1,84 +1,33 @@
-import pandas as pd
-from tqdm import tqdm
-import numpy as np
-from ripser import ripser
-import torch
-import torch.nn.functional as F
-import os
 import analysis_functions as topo
 
-def get_embeddings(text, model, tokenizer):
-    inputs = tokenizer(
-        text,
-        return_tensors="pt",
-        truncation=True
-    ).to(model.device)
-
-    with torch.no_grad():
-        outputs = model.generate(
-            **inputs,
-            max_new_tokens=256,
-            do_sample=False,
-            return_dict_in_generate=True,
-            output_hidden_states=True,
-            output_scores=True,
-        )
-
-    # Full generated answer
-    llm_answer = tokenizer.decode(
-        outputs.sequences[0],
-        skip_special_tokens=True
-    )
+def get_embeddings(text, model, tokenizer, index):
+    inputs = tokenizer(text, return_tensors="pt").to(model.device)
     
+    with torch.no_grad():
+        outputs = model(**inputs, output_hidden_states=True)
+
+    llm_answer = tokenizer.decode(llm_tokens, skip_special_tokens=True,
+                                  clean_up_tokenization_spaces=False)
+    
+    print(f"Total number of layers captured (embeddings + blocks): {len(all_hidden_states)}")
+    print(f"Shape of hidden states at layer 15: {all_hidden_states[15].shape}")
+
+    # outputs.hidden_states is a tuple containing:                                                                                                                                            
+    # index 0: output of the embedding layer                                                                                                                                                
+    # index > 1 output of each respective transformer decoder layer                                                                                                  
     all_hidden_states = outputs.hidden_states
 
-    # outputs.hidden_states is a tuple containing:
-    # index 0: output of the embedding layer
-    # index > 1 output of each respective transformer decoder layer
-    
-    # hidden states from requested layer
-    # outputs.hidden_states: generation step -> layer -> tensor
-    # each generation step generally has shape:
-    #   [batch, 1, hidden_size]
-    embeddings = torch.cat(
-        [step[13] for step in outputs.hidden_states],
-        dim=1
-    )
-    print(f"Total number of layers captured (embeddings + blocks): {len(all_hidden_states)}")
-    print(f"Shape of hidden states at layer {13}: {embeddings.shape}")
-
-    choice_tokens = {}
-    for choice in ["A", "B", "C", "D"]:
-        token_ids = tokenizer.encode(
-            choice,
-            add_special_tokens=False
-        )
-
-        if len(token_ids) != 1:
-            raise ValueError(
-                f"{choice!r} is not a single token for this tokenizer: "
-                f"{token_ids}"
-            )
-
-        choice_tokens[choice] = token_ids[0]
-
-    # get logits
-    first_step_logits = outputs.scores[0][0]
-    first_step_logprobs = F.log_softmax(first_step_logits, dim=-1)
-    choice_logprobs = {choice: first_step_logprobs[token_id].item() for choice, token_id in choice_tokens.items()}
-
-    # determine highest likelihood choice
-    likelihood_answer = max(choice_logprobs, key=choice_logprobs.get)
-
-    return all_hidden_states, llm_answer, likelihood_answer
-
+    return all_hidden_states[index], llm_answer
 
 def compute_emb_tda_feat(embeddings):
     """
     Run persistent homology directly on the
     activations!
     """
-    embeddings = embeddings.detach().cpu().numpy().astype(np.float64).squeeze(0)
+    embeddings = np.asarray(
+        embeddings,
+        dtype=np.float64
+    )
 
     if embeddings.ndim != 2:
         raise ValueError(
@@ -138,17 +87,16 @@ def compute_emb_tda_feat(embeddings):
         else 0.0
     )
 
-
-    betti_curve_0_array = topo.compute_betti_curve(
+    betti_curve_0_array = compute_betti_curve(
         h0,
         num_bins=50
     )
-    
-    betti_curve_0 = topo.summarize_betti_curve(
+
+    betti_curve_0 = summarize_betti_curve(
         betti_curve_0_array
     )
 
-    persistence_entropy_0 = topo.persistence_entropy(
+    persistence_entropy_0 = _persistence_entropy(
         finite_h0
     )
 
@@ -194,16 +142,16 @@ def compute_emb_tda_feat(embeddings):
         else 0.0
     )
 
-    betti_curve_1_array = topo.compute_betti_curve(
+    betti_curve_1_array = compute_betti_curve(
         h1,
         num_bins=50
     )
 
-    betti_curve_1 = topo.summarize_betti_curve(
+    betti_curve_1 = summarize_betti_curve(
         betti_curve_1_array
     )
 
-    persistence_entropy_1 = topo.persistence_entropy(
+    persistence_entropy_1 = _persistence_entropy(
         finite_h1
     )
 
@@ -212,124 +160,63 @@ def compute_emb_tda_feat(embeddings):
             diagrams]
 
 
-# def process_emb(texts, answer, model_id, layers):
-#     model, tokenizer = topo.load_model(model_id)
-#     data = []
-#     dfs = []
-#     columns = [
-#             "Num_0dim", "Max_0dim", "Max_0dim_Minus_Second", "Mean_0dim", "betti_curve_0", "persistence_entropy_0",
-#             "Num_1dim", "Max_1dim", "Max_1dim_Minus_Second", "Mean_1dim", "betti_curve_1", "persistence_entropy_1",
-#             "diagrams", "correctness",
-#         ]
-
-#     for text_ind, text in enumerate(tqdm(texts)):
-#         hidden_states, llm_answer = get_embeddings(text, model, tokenizer)
-#         real_answer = answer[text_ind]
-#         print("answer: ", real_answer)
-#         for layer in range(0, layers + 1):
-#             embeddings = torch.cat([step[layer] for step in hidden_states], dim=1)
-#             tda_features = compute_emb_tda_feat(embeddings)
-#             correctness = topo.evaluate_model(real_answer, llm_answer)
-            
-#             # Format TDA features properly into a list
-#             if isinstance(tda_features, dict):
-#                 row_features = list(tda_features.values())
-#             elif isinstance(tda_features, (list, tuple)):
-#                 row_features = list(tda_features)
-#             elif hasattr(tda_features, "tolist"):
-#                 row_features = tda_features.tolist()
-#             else:
-#                 row_features = [tda_features]
-    
-#             # Combine into EXACTLY ONE row per loop iteration
-#             row = row_features + [correctness]
-#             data.append(row)
-    
-#             topo_feat = pd.DataFrame(data, columns=columns)
-#             dfs.append(topo_feat)
-#     return dfs
-
-def process_emb(texts, answer, model_id, layers):
+def process_emb(texts, answer, model_id, index):
     model, tokenizer = topo.load_model(model_id)
+    data = []
+
+    for index, text in enumerate(tqdm(texts)):
+        embeddings, llm_answer = get_embeddings(text, model, tokenizer, index)
+        real_answer = answer[index]
+        print("answer: ", real_answer)
+
+        tda_features = compute_emb_tda_feat(embeddings)
+        correctness = topo.evaluate_model(real_answer, llm_answer)
+        
+        # Format TDA features properly into a list
+        if isinstance(tda_features, dict):
+            row_features = list(tda_features.values())
+        elif isinstance(tda_features, (list, tuple)):
+            row_features = list(tda_features)
+        elif hasattr(tda_features, "tolist"):
+            row_features = tda_features.tolist()
+        else:
+            row_features = [tda_features]
+
+        # Combine into EXACTLY ONE row per loop iteration
+        row = row_features + [correctness]
+        data.append(row)
 
     columns = [
-        "Num_0dim", "Max_0dim", "Max_0dim_Minus_Second", "Mean_0dim",
-        "betti_curve_0", "persistence_entropy_0",
-        "Num_1dim", "Max_1dim", "Max_1dim_Minus_Second", "Mean_1dim",
-        "betti_curve_1", "persistence_entropy_1",
-        "diagrams", "correctness", "gen_correctness", "llm_answer",
+        "Num_0dim", "Max_0dim", "Max_0dim_Minus_Second", "Mean_0dim", "betti_curve_0", "persistence_entropy_0",
+        "Num_1dim", "Max_1dim", "Max_1dim_Minus_Second", "Mean_1dim", "betti_curve_1", "persistence_entropy_1",
+        "diagrams", "correctness",
     ]
 
-    # One data list per layer
-    layer_data = [[] for _ in range(layers + 1)]
+    return pd.DataFrame(data, columns=columns)
 
-    for text_ind, text in enumerate(tqdm(texts)):
-        hidden_states, llm_answer, likelihood_answer = get_embeddings(text, model, tokenizer)
-
-        real_answer = answer[text_ind]
-        print("answer:", real_answer)
-
-        correctness, gen_correctness = topo.evaluate_model(real_answer, llm_answer, likelihood_answer)
-
-        for layer in range(layers + 1):
-
-            embeddings = torch.cat(
-                [step[layer] for step in hidden_states],
-                dim=1
-            )
-
-            tda_features = compute_emb_tda_feat(embeddings)
-
-            # Convert features to a list
-            if isinstance(tda_features, dict):
-                row_features = list(tda_features.values())
-            elif isinstance(tda_features, (list, tuple)):
-                row_features = list(tda_features)
-            elif hasattr(tda_features, "tolist"):
-                row_features = tda_features.tolist()
-            else:
-                row_features = [tda_features]
-
-            # Exactly one row for this text at this layer
-            row = row_features + [correctness, gen_correctness, llm_answer]
-
-            layer_data[layer].append(row)
-
-    # Create one DataFrame per layer
-    dfs = [pd.DataFrame(layer_data[layer], columns=columns) for layer in range(layers + 1)]
-    return dfs
-
-
-def emb_top_feat(model, dataset, select=0, create = False, prompting=""):
+def emb_top_feat(model, dataset, index, create = False):
     # get labels for model
-    model_name, model_id, model_short, layers = topo.which_model(model)
-    print("layers: ", layers)
+    model_name, model_id, model_short  = topo.which_model(model)
 
     # labels for dataset
     data_name, data_csv = topo.data_label(dataset)
     questions = pd.read_csv(data_csv)
+    
+    tda_path = os.path.expanduser(f"~/TDA_RI/TDA_reason-interpret/{model_short}/{model_short}_{data_name}_tda_{index}.csv")
 
-    prompt_name = "prompt" + prompting
- 
     # either create or load data
     if create:
-        feats_sen = questions[prompt_name]
+        feats_sen = questions["prompt"]
         answer = []
         if data_name == "hellaswag":
             answer = questions["label"]
-        elif data_name == "mcqa":
-            answer = questions["alternative"]
         else:
             answer = questions["answer"]
-        feats_tda = process_emb(feats_sen, answer, model_id, layers)
-        for layer in range(0, layers + 1):
-            tda_path = os.path.expanduser(f"~/TDA_RI/TDA_reason-interpret/{model_short}/{model_short}_{data_name}_tda_{layer}{prompting}.csv")
-            
-            feats_tda[layer].to_csv(tda_path, index=False)
-            print(f"Added questions from {data_name} for {model_short}! (layer {layer})")
+        feats_tda = process_emb(feats_sen, answer, model_id, index)
+        feats_tda.to_csv(tda_path, index=False)
+        print(f"Added questions from {data_name} for {model_short}! (layer {index})")
    
     else:
-        tda_path = os.path.expanduser(f"~/TDA_RI/TDA_reason-interpret/{model_short}/{model_short}_{data_name}_tda_{select}.csv")
         feats_tda = pd.read_csv(tda_path)
 
     return feats_tda

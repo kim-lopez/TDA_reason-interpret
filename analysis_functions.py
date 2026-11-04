@@ -75,26 +75,14 @@ def which_model(model):
     name = model[0]
     hf_id = model[1]
     short = model[2]
-    layers = int(model[3])
-    return name, hf_id, short, layers
+    return name, hf_id, short
 
 # check if answer is correct
-def evaluate_model(real_answer, llm_answer, likelihood=""):
-    if isinstance(real_answer, str) and real_answer.isalpha():
-        real_answer = ord(real_answer) - ord('A')
+def evaluate_model(real_answer, llm_answer):
     correct_index = int(real_answer)
-
-    log_index = ord(likelihood) - ord('A')
-    correctness = (log_index == correct_index)
-        
-    # match = re.search(r"Answer:\s*([A-D])|([A-D])\s*$", llm_answer.strip(), re.IGNORECASE)
-    # match = re.search(r'\b([A-D])\b', answer.upper())
-    # match = re.search(r'(?:^\s*([A-D])\s*[.)])|(?:answer\s*:\s*([A-D]))', llm_answer.strip(), re.IGNORECASE)
-    # match = re.search(r'^\s*([A-D])\s*(?:[.)]\s*)?(?:(?:Explanation|Reasoning|Rationale)\s*:)?', llm_answer.strip(), re.IGNORECASE)
-    match = re.search(r'(?:Answer\s*:\s*([A-D]))|^\s*([A-D])\s*[.)]?', llm_answer.strip(), re.IGNORECASE)
+    match = re.search(r"Answer:\s*([A-D])|([A-D])\s*$", llm_answer.strip(), re.IGNORECASE)
     
     if match:
-        # answer = next(g for g in match.groups() if g).upper()
         extracted = (match.group(1) or match.group(2)).upper()
         predicted_index = ord(extracted) - ord('A')
     else:
@@ -103,11 +91,11 @@ def evaluate_model(real_answer, llm_answer, likelihood=""):
             predicted_index = int(cleaned)
         else:
             # raise ValueError(f"Expected A/B/C/D or 0/1/2/3, got: {llm_answer!r}")
-            return correctness, False
-        
-    gen_correct = (predicted_index == correct_index)
+            return False
+
+    correctness = (predicted_index == correct_index)
     
-    return correctness, gen_correct
+    return correctness
 
 
 ## == TDA HELPERS == ##
@@ -391,7 +379,7 @@ def attention_to_distance(attention_matrix):
 #     return [num_h0, highest_h0, highest_minus_second_h0, mean_h0, betti_curve_0, persistence_entropy_0,
 #             num_h1, highest_h1, highest_minus_second_h1, mean_h1, betti_curve_1, persistence_entropy_1]
 
-def persistence_entropy(persistences):
+def _persistence_entropy(persistences):
 
     persistences = np.asarray(
         persistences,
@@ -735,7 +723,7 @@ def get_top_feat(model, dataset, create = False):
     data_name, data_csv = data_label(dataset)
     questions = pd.read_csv(data_csv)
     
-    tda_path = os.path.expanduser(f"~/TDA_RI/TDA_reason-interpret/att_map/{model_short}/{model_short}_{data_name}_tda.csv")
+    tda_path = os.path.expanduser(f"~/TDA_RI/TDA_reason-interpret/{model_short}/{model_short}_{data_name}_tda.csv")
 
     # either create or load data
     if create:
@@ -743,8 +731,6 @@ def get_top_feat(model, dataset, create = False):
         answer = []
         if data_name == "hellaswag":
             answer = questions["label"]
-        elif data_name == "mcqa":
-            answer = questions["alternative"]
         else:
             answer = questions["answer"]
         feats_tda = process_texts(feats_sen, answer, model_id)
