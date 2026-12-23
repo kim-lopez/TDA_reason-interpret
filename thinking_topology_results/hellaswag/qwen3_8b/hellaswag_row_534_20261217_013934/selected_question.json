@@ -1,0 +1,9 @@
+{
+  "dataset": "hellaswag",
+  "row_index": 534,
+  "question_id": "hellaswag_row_534",
+  "seed": 17,
+  "model": "Qwen/Qwen3-8B",
+  "prompt": "[header] How to dye men's hair [title] Choose a subtle color change. [step] Unfortunately, obviously dyed hair can be a source of embarrassment for men in many societies. To avoid this, stick with colors close to your natural hair color, at most one or two shades lighter or darker.\nA. If possible, try to pick off a flavor that you're going for in order to brighten your hair color. [substeps] Many women are stylists and their hair can turn out brighter and healthier if they're following the \" girl theme \" that happens during the holiday season.\nB. You don't have to dye every single strand of your hair a deep, rich color-that would totally ruin your style. [substeps] If possible, have your friend or acquaintance pick out any hair you like: this way, you're actually not having to choose two hues of hair.\nC. Aim for a dye one or two shades darker than the final result you're going for, to allow for fading. [substeps] If there are natural reddish tones in your hair, find a dye with warm tones.\nD. Many women who dye their hair do so not yet realize how their hair looks like; women who don't dye their hair should at least take the cake out of their hair when they dye. [substeps] In a wash, the dye will be applied carefully to the roots, in order to hold them back.\nAnswer:",
+  "gold": "2"
+}

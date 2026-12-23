@@ -1,0 +1,16 @@
+{
+  "model": "Qwen/Qwen3-8B",
+  "dataset": "hellaswag",
+  "row_index": 534,
+  "question_id": "hellaswag_row_534",
+  "sample_seed": 17,
+  "conditions": [
+    "thinking_disabled",
+    "cot_prompt_thinking_disabled",
+    "thinking_enabled"
+  ],
+  "max_new_tokens": 128,
+  "do_sample": false,
+  "native_toggle": true,
+  "matched_prefix_tokens": 16
+}

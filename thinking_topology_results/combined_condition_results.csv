@@ -1,0 +1,11 @@
+dataset,model,condition,questions,scored,accuracy,mean_generated_tokens,unassessed
+hellaswag,llama3_1_8b_prompt_comparison,cot_prompt,100,89,0.3707865168539326,23.71,11
+hellaswag,llama3_1_8b_prompt_comparison,regular_prompt,100,97,0.4639175257731959,12.55,3
+hellaswag,mistral_7b_v03_prompt_comparison,cot_prompt,100,85,0.29411764705882354,126.76,15
+hellaswag,mistral_7b_v03_prompt_comparison,regular_prompt,100,74,0.2972972972972973,125.5,26
+hellaswag,qwen3_30b_a3b,cot_prompt_thinking_disabled,20,20,0.7,38.6,0
+hellaswag,qwen3_30b_a3b,thinking_disabled,20,16,0.75,100.35,4
+hellaswag,qwen3_30b_a3b,thinking_enabled,20,15,0.5333333333333333,128.0,5
+hellaswag,qwen3_8b,cot_prompt_thinking_disabled,100,100,0.74,42.74,0
+hellaswag,qwen3_8b,thinking_disabled,100,72,0.5833333333333334,126.55,28
+hellaswag,qwen3_8b,thinking_enabled,100,77,0.35064935064935066,128.0,23

@@ -1,0 +1,4 @@
+question_id,row_index,condition,csv_layers,expected_diagrams,saved_diagrams,arrays_with_no_bars,finite_bars_saved,status
+hellaswag_row_534,534,thinking_disabled,37,74,74,0,6287,complete
+hellaswag_row_534,534,cot_prompt_thinking_disabled,37,74,74,6,1264,complete
+hellaswag_row_534,534,thinking_enabled,37,74,74,0,6290,complete

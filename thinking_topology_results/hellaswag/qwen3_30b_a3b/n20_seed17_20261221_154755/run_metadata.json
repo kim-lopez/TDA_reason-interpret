@@ -1,0 +1,41 @@
+{
+  "model": "Qwen/Qwen3-30B-A3B",
+  "model_name": "qwen3_30b_a3b",
+  "model_revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+  "dataset": "hellaswag",
+  "row_indices": [
+    27,
+    112,
+    178,
+    254,
+    284,
+    296,
+    310,
+    374,
+    393,
+    424,
+    534,
+    553,
+    677,
+    721,
+    722,
+    784,
+    826,
+    834,
+    939,
+    983
+  ],
+  "sample_seed": 17,
+  "n_questions": 20,
+  "conditions": [
+    "thinking_disabled",
+    "cot_prompt_thinking_disabled",
+    "thinking_enabled"
+  ],
+  "max_new_tokens": 128,
+  "do_sample": false,
+  "topology_metric": "Euclidean",
+  "ripser_maxdim": 1,
+  "matched_prefix_tokens": 16,
+  "prompt_template": "chat template; same user text for thinking_enabled and thinking_disabled"
+}
